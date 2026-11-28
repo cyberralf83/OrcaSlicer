@@ -461,6 +461,11 @@ enum GapFillTarget {
 enum ForkGapFillOverride {
     fgfoInherit, fgfoEverywhere, fgfoTopBottom, fgfoTop, fgfoBottom, fgfoNowhere
 };
+// FORK(per-part-wall-generator): region level override of wall_generator, see ForkWallGenerator.hpp.
+// Append new values at the end only: the order is the order of the combo box.
+enum ForkWallGeneratorOverride {
+    fwgoInherit, fwgoClassic, fwgoArachne
+};
 
 
 enum LiftType {
@@ -875,6 +880,8 @@ CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(AdaptiveInfillGradient)
 
 // FORK(gap-fill-override)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(ForkGapFillOverride)
+// FORK(per-part-wall-generator)
+CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(ForkWallGeneratorOverride)
 #undef CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS
 
 // Defines each and every configuration option of Slic3r, including the properties of the GUI dialogs.
@@ -1505,6 +1512,8 @@ PRINT_CONFIG_CLASS_DEFINE(
 
     // FORK(gap-fill-override)
     ((ConfigOptionEnum<ForkGapFillOverride>, gap_fill_target_override))
+    // FORK(per-part-wall-generator)
+    ((ConfigOptionEnum<ForkWallGeneratorOverride>, wall_generator_override))
     ((ConfigOptionInts,  print_extruder_id))
     ((ConfigOptionStrings,  print_extruder_variant))
     ((ConfigOptionInt,                  bottom_shell_layers))

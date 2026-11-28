@@ -4,7 +4,8 @@
 # that it still works, which a clean upstream merge at an override site can silently break.
 #
 # Covers FORK(gap-fill-override): gap_fill_target_override, globally and per part, and
-# FORK(per-part-fill-settings): small area flow compensation and the tiny-gap filter per part.
+# FORK(per-part-fill-settings): small area flow compensation and the tiny-gap filter per part, and
+# FORK(per-part-wall-generator): wall_generator_override, globally and per part.
 #
 # usage: fork_smoke_test.sh <orca-slicer binary>
 set -u
@@ -25,13 +26,13 @@ EOF
 
 # 10 layers, all solid: layer 1 is the bottom surface, 10 the top surface, 2-9 internal solid infill.
 # The 0.6 mm first layer line leaves gaps for gap fill on layer 1 as well.
-process() { # name gap_fill_target gap_fill_target_override [small_area_infill_flow_compensation]
+process() { # name gap_fill_target gap_fill_target_override [small_area_infill_flow_compensation] [wall_generator] [wall_generator_override]
     cat > "$1.json" <<EOF
 {"type":"process","from":"User","name":"fork smoke $1","layer_height":"0.2","initial_layer_print_height":"0.2",
  "initial_layer_line_width":"0.6","top_shell_layers":"5","bottom_shell_layers":"5","top_shell_thickness":"0",
- "bottom_shell_thickness":"0","wall_loops":"2","wall_generator":"arachne","enable_support":"0","skirt_loops":"0",
+ "bottom_shell_thickness":"0","wall_loops":"2","wall_generator":"${5:-arachne}","enable_support":"0","skirt_loops":"0",
  "brim_type":"no_brim","filter_out_gap_fill":"0","gap_fill_target":"$2","gap_fill_target_override":"$3",
- "small_area_infill_flow_compensation":"${4:-0}"}
+ "small_area_infill_flow_compensation":"${4:-0}","wall_generator_override":"${6:-inherit}"}
 EOF
 }
 
@@ -131,10 +132,11 @@ wedge wedge_a.stl 20
 wedge wedge_b.stl 40
 
 # 1. Global. A single part prints left of the middle only on its own, so compare the union of both sides.
-global_case() { # label gap_fill_target override expected_layers
-    process "g_$2_$3" "$2" "$3"
-    slice "g_$2_$3" "$WORK/wedge_a.stl" "out_g_$2_$3" || return
-    got="$(gap_layers "out_g_$2_$3/plate_1.gcode" | "$PY" -c '
+global_case() { # label gap_fill_target override expected_layers [wall_generator] [wall_generator_override]
+    local n="g_$2_$3_${5:-arachne}_${6:-inherit}"
+    process "$n" "$2" "$3" 0 "${5:-arachne}" "${6:-inherit}"
+    slice "$n" "$WORK/wedge_a.stl" "out_$n" || return
+    got="$(gap_layers "out_$n/plate_1.gcode" | "$PY" -c '
 import sys
 s = set()
 for part in sys.stdin.read().split():
@@ -201,6 +203,22 @@ EOF
     }
     filter_case "tiny-gap filter: right part filters everything" - 999 "left:$ALL right:none"
     filter_case "tiny-gap filter: left part filters everything" 999 - "left:none right:$ALL"
+
+    # 4. FORK(per-part-wall-generator). The signal: the classic generator fills the gaps between its walls in
+    # the tip of the wedge on every layer, whatever "Apply gap fill" says, and Arachne leaves no such gaps.
+    # Gap fill is "nowhere" in every case, so any gap fill found comes from classic walls. Both parts use the
+    # same filament, so the per-part cases also pin that such parts no longer share one generator.
+    echo "fork smoke test: wall generator override"
+    global_case "stock classic (sanity: classic walls leave gap fill in this model)" nowhere inherit "$ALL" classic
+    global_case "wall generator: override classic beats Arachne" nowhere inherit "$ALL" arachne classic
+    global_case "wall generator: override Arachne beats classic" nowhere inherit none classic arachne
+    process p_classic nowhere inherit 0 classic
+    wall_case() { # label process override_left override_right expected
+        part_slice "$2" wall_generator_override "$3" "$4" && check "$1" "$5" "$(gap_layers "$OUT")"
+    }
+    wall_case "wall generator: only the right part classic" p_nowhere - classic "left:none right:$ALL"
+    wall_case "wall generator: left part classic leaves the right part Arachne" p_nowhere classic - "left:$ALL right:none"
+    wall_case "wall generator: only the right part Arachne" p_classic - arachne "left:$ALL right:none"
 else
     echo "  FAIL  could not build the two-part project:"; tail -n 20 assemble.log; FAILED=1
 fi

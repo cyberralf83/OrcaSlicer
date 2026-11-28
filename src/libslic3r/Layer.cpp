@@ -30,6 +30,8 @@
 #include "Config.hpp"
 #include "MultiMaterialSegmentation.hpp"
 #include "ObjectID.hpp"
+// FORK(per-part-wall-generator)
+#include "libslic3r/ForkWallGenerator.hpp"
 
 namespace Slic3r {
 
@@ -418,6 +420,11 @@ void Layer::make_perimeters()
 	            if (! (*it)->slices.empty()) {
 		            LayerRegion* other_layerm = *it;
 		            const PrintRegion &other_region = other_layerm->region();
+                    // FORK(per-part-wall-generator): regions merged below get the walls of one of them. Different
+                    // filaments already keep parts apart; this does it for parts that share one.
+                    if (fork_wall_generator_is_arachne(m_object->config(), this_region.config()) !=
+                        fork_wall_generator_is_arachne(m_object->config(), other_region.config()))
+                        continue;
                     // Per-part gradient tags a region with its owning ModelVolume; merging two
                     // differently-tagged regions would collapse volumes that need independent
                     // gradient runs. Both tags are invalid unless per-part gradient is on, so

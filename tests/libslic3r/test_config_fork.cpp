@@ -10,6 +10,7 @@
 #include "libslic3r/GCode/WipeTower.hpp"
 #include "libslic3r/GCode/WipeTowerEstimate.hpp"
 #include "libslic3r/Fill/ForkGapFill.hpp"
+#include "libslic3r/ForkWallGenerator.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -233,4 +234,56 @@ TEST_CASE("fork_gap_fill_decision per surface type", "[Config][GapFillOverride]"
     CHECK(fork_gap_fill_decision(fgfoBottom, stBottom) == D::Allow);
     CHECK(fork_gap_fill_decision(fgfoBottom, stBottomBridge) == D::Allow);
     CHECK(fork_gap_fill_decision(fgfoBottom, stInternalSolid) == D::Deny);
+}
+
+// "Wall generator override" (FORK(per-part-wall-generator)): a region level override of upstream's object
+// level wall_generator, so one part can be classic and another Arachne.
+TEST_CASE("wall_generator_override registration", "[Config][WallGeneratorOverride]") {
+    const DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+    REQUIRE(config.has("wall_generator_override"));
+    // "inherit" must stay the default: it is what keeps untouched projects slicing as upstream does.
+    CHECK(config.opt_enum<ForkWallGeneratorOverride>("wall_generator_override") == fwgoInherit);
+
+    // Region level is what makes it settable per part, modifier and layer range.
+    const t_config_option_keys region_keys = PrintRegionConfig().keys();
+    CHECK(std::find(region_keys.begin(), region_keys.end(), std::string("wall_generator_override")) != region_keys.end());
+    const t_config_option_keys object_keys = PrintObjectConfig().keys();
+    CHECK(std::find(object_keys.begin(), object_keys.end(), std::string("wall_generator_override")) == object_keys.end());
+    // Upstream's option stays at object level: "inherit" reads it there.
+    CHECK(std::find(object_keys.begin(), object_keys.end(), std::string("wall_generator")) != object_keys.end());
+
+    const std::vector<std::string> &po = Slic3r::Preset::print_options();
+    CHECK(std::find(po.begin(), po.end(), std::string("wall_generator_override")) != po.end());
+}
+
+TEST_CASE("wall_generator_override values round-trip by name", "[Config][WallGeneratorOverride]") {
+    // The names are what projects and presets store: renaming one loses the saved choice.
+    const std::vector<std::pair<std::string, ForkWallGeneratorOverride>> values = {
+        {"inherit", fwgoInherit}, {"classic", fwgoClassic}, {"arachne", fwgoArachne}};
+    DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+    for (const auto &[name, value] : values) {
+        config.set_deserialize_strict("wall_generator_override", name);
+        CHECK(config.opt_enum<ForkWallGeneratorOverride>("wall_generator_override") == value);
+        CHECK(config.opt_serialize("wall_generator_override") == name);
+    }
+}
+
+TEST_CASE("wall_generator_override decision table", "[Config][WallGeneratorOverride]") {
+    PrintObjectConfig object;
+    PrintRegionConfig region;
+    const auto arachne = [&](PerimeterGeneratorType global, ForkWallGeneratorOverride part, bool spiral) {
+        object.wall_generator.value          = global;
+        region.wall_generator_override.value = part;
+        return fork_region_uses_arachne(object, region, spiral);
+    };
+    using G = PerimeterGeneratorType;
+    CHECK(arachne(G::Arachne, fwgoInherit, false));
+    CHECK_FALSE(arachne(G::Classic, fwgoInherit, false));
+    CHECK_FALSE(arachne(G::Arachne, fwgoClassic, false));
+    CHECK(arachne(G::Classic, fwgoArachne, false));
+    CHECK(arachne(G::Arachne, fwgoArachne, false));
+    CHECK_FALSE(arachne(G::Classic, fwgoClassic, false));
+    // Spiral vase forces classic, whatever the part asks for.
+    CHECK_FALSE(arachne(G::Arachne, fwgoInherit, true));
+    CHECK_FALSE(arachne(G::Classic, fwgoArachne, true));
 }

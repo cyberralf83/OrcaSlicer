@@ -565,6 +565,13 @@ static t_config_enum_values s_keys_map_ForkGapFillOverride {
     { "nowhere",    fgfoNowhere },
 };
 CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(ForkGapFillOverride)
+// FORK(per-part-wall-generator)
+static t_config_enum_values s_keys_map_ForkWallGeneratorOverride {
+    { "inherit", fwgoInherit },
+    { "classic", fwgoClassic },
+    { "arachne", fwgoArachne },
+};
+CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(ForkWallGeneratorOverride)
 
 static const t_config_enum_values s_keys_map_SLADisplayOrientation = {
     { "landscape",      sladoLandscape},
@@ -1640,6 +1647,27 @@ void PrintConfigDef::init_fff_params()
     def->enum_labels.push_back(L("Nowhere"));
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionEnum<ForkGapFillOverride>(fgfoInherit));
+    // FORK(per-part-wall-generator): a region level option, so it can be set per part, modifier and layer range.
+    def = this->add("wall_generator_override", coEnum);
+    def->label = L("Wall generator override");
+    def->category = L("Quality");
+    def->tooltip = L("Overrides \"Wall generator\" and can be set on a single part or modifier.\n\n"
+                     "Options:\n"
+                     "1. Inherit: Follows the \"Wall generator\" setting\n"
+                     "2. Classic: Walls with constant extrusion width\n"
+                     "3. Arachne: Walls with variable extrusion width\n\n"
+                     "Parts with different wall generators do not share walls where they touch. "
+                     "The Arachne settings of the object apply to every Arachne part. "
+                     "On a classic part, fuzzy skin always displaces the wall, whatever its mode.");
+    def->enum_keys_map = &ConfigOptionEnum<ForkWallGeneratorOverride>::get_enum_values();
+    def->enum_values.push_back("inherit");
+    def->enum_values.push_back("classic");
+    def->enum_values.push_back("arachne");
+    def->enum_labels.push_back(L("Inherit"));
+    def->enum_labels.push_back(L("Classic"));
+    def->enum_labels.push_back(L("Arachne"));
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionEnum<ForkWallGeneratorOverride>(fwgoInherit));
 
     def = this->add("enable_overhang_bridge_fan", coBools);
     def->label = L("Force cooling for overhangs and bridges");

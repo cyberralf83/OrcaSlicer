@@ -20,6 +20,8 @@
 #include "Algorithm/RegionExpansion.hpp"
 #include "libslic3r.h"
 #include "Utils.hpp"
+// FORK(per-part-wall-generator)
+#include "libslic3r/ForkWallGenerator.hpp"
 
 #include <cmath>
 #include <array>
@@ -166,7 +168,19 @@ void LayerRegion::make_perimeters(const SurfaceCollection &slices, const LayerRe
         lower_slices   = g.printable_slices(this->layer()->lower_layer->lslices);
         g.lower_slices = &lower_slices;
     }
+    // FORK(per-part-wall-generator): upstream filters the layer below by the object's generator. Where a part
+    // level override printed it, it is filtered by the lower limit of the two generators.
+    if (this->layer()->lower_layer != nullptr && fork_layer_has_wall_generator_override(*this->layer()->lower_layer))
+        lower_slices = fork_printable_slices_overridden(this->layer()->lower_layer->lslices, g.layer_id, object_config, print_config);
 
+    // FORK(per-part-wall-generator): a part level override picks the generator instead of the object's option.
+    // The last line guards upstream's untouched if / else below: nothing may come between them.
+    if (region_config.wall_generator_override.value != fwgoInherit) {
+        if (fork_region_uses_arachne(object_config, region_config, spiral_mode))
+            g.process_arachne();
+        else
+            g.process_classic();
+    } else
     if (this->layer()->object()->config().wall_generator.value == PerimeterGeneratorType::Arachne && !spiral_mode)
         g.process_arachne();
     else

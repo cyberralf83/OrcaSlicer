@@ -58,6 +58,8 @@
 #include "PreciseSeamInternal.hpp"
 #include "libslic3r/Feature/FuzzySkin/FuzzySkin.hpp"
 #include "libslic3r/PerimeterGenerator.hpp"
+// FORK(per-part-wall-generator)
+#include "libslic3r/ForkWallGenerator.hpp"
 
 //#define DEBUG_FILES
 
@@ -631,6 +633,10 @@ LayerShiftMeasurement layer_shift_measurement(const PrintObject *po, size_t laye
     measurement.elephant_foot = config.elefant_foot_compensation.value * (1. - double(layer_idx) / double(foot_layers));
   // As LayerRegion::make_perimeters() chooses the generator.
   measurement.arachne = config.wall_generator.value == PerimeterGeneratorType::Arachne && !po->print()->config().spiral_mode.value;
+  // FORK(per-part-wall-generator): with a part level override a layer can hold walls of both generators. Arachne
+  // loops must be measured, and measuring a classic loop is valid too (elephant foot layers do), so any Arachne
+  // region on the layer switches the measurement on. Without an override this is upstream's value.
+  measurement.arachne = fork_layer_uses_arachne(*layer) && !po->print()->config().spiral_mode.value;
   // Without a modifier region on the layer no loop is processed.
   if (!precise_seam_modifier_near(global_model_info, layer))
     return measurement;

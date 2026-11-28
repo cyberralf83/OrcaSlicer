@@ -69,6 +69,11 @@ static void fork_toggle_print_fff_options(ConfigManipulation &cm, const DynamicP
                                       config->opt_int("top_shell_layers") > 0 || config->opt_int("bottom_shell_layers") > 0;
     cm.toggle_field("gap_fill_target_override", have_infill_or_shell, -1,
                     _L("Use nonzero sparse infill density or top or bottom shell layers to edit this setting."));
+
+    // Wall generator override: for objects, parts and modifiers only. In the global settings it would do
+    // nothing "Wall generator" does not, and upstream's checks there (fuzzy skin mode, thin walls) only know
+    // that option.
+    cm.toggle_line("wall_generator_override", !is_global_config);
 }
 }} // namespace Slic3r::GUI
 
