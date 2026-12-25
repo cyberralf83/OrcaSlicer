@@ -40,8 +40,10 @@ static int _hex_digit_to_int(const char c) { return (c >= '0' && c <= '9') ? c -
 wxColour DevAmsTray::decode_color(const std::string &color)
 {
     std::array<int, 4> ret = {0, 0, 0, 0};
-    const char *       c   = color.data();
-    if (color.size() == 8) {
+    // The printer sends "RRGGBBAA"; colours picked in the send dialog are stored as "#RRGGBBAA".
+    const size_t       skip = (!color.empty() && color[0] == '#') ? 1 : 0;
+    const char *       c    = color.data() + skip;
+    if (color.size() - skip == 8) {
         for (size_t j = 0; j < 4; ++j) {
             int digit1 = _hex_digit_to_int(*c++);
             int digit2 = _hex_digit_to_int(*c++);
@@ -86,6 +88,7 @@ void DevAmsTray::reset()
     is_bbl              = false;
     hold_count          = 0;
     remain              = 0;
+    is_remain_measured  = false;
 }
 
 
@@ -95,6 +98,11 @@ bool DevAmsTray::is_tray_info_ready() const
     if (m_fila_type.empty()) return false;
     //if (setting_id.empty()) return false;
     return true;
+}
+
+bool DevAmsTray::is_remain_known() const
+{
+    return (is_remain_measured || DevFilaSystem::IsBBL_Filament(tag_uid)) && remain >= 0 && remain <= 100;
 }
 
 bool DevAmsTray::is_unset_third_filament() const
@@ -551,7 +559,7 @@ void DevFilaSystemParser::ParseV1_0(const json& jj, MachineObject* obj, DevFilaS
                     /*ams info*/
                     std::set<int> binded_extruder_set;
                     std::optional<DevFilaSwitch::SwitchPos> binded_switcher_pos;
-                    bool rack_connected = false; // a rack AMS reporting extruder 0xE without a filament switch: the rack's own AMS
+                    bool rack_connected = false; // see DevAms::IsRackConnected()
                     if (it->contains("info")) {
                         const std::string& info = (*it)["info"].get<std::string>();
                         type_id = DevUtil::get_flag_bits(info, 0, 4);
@@ -572,9 +580,11 @@ void DevFilaSystemParser::ParseV1_0(const json& jj, MachineObject* obj, DevFilaS
                             // single-extruder id so legacy GetExtruderId() consumers keep a valid value
                             // while switch-aware code reads the binding set instead.
                             extuder_id = MAIN_EXTRUDER_ID;
-                        } else if (extuder_id == 0xE && (type_id == DevAms::ZMULTI_A || type_id == DevAms::ZMULTI_B)) {
-                            // Rack AMS (H3C AMS-3H / AMS-3P) reports extruder 0xE; Bambu Studio binds it to the
-                            // main extruder, so it is kept instead of being dropped as uninitialized below.
+                        } else if ((extuder_id == 0xE || extuder_id == MAIN_EXTRUDER_ID) &&
+                                   (type_id == DevAms::ZMULTI_A || type_id == DevAms::ZMULTI_B)) {
+                            // Rack AMS (AMS-3H / AMS-3P). The H3C and P3C report extruder 0 for it. One reporting 0xE
+                            // is bound to the main extruder, as in Bambu Studio, instead of being dropped as
+                            // uninitialized below. The rack type isn't checked: it is parsed after the AMS.
                             binded_extruder_set = { MAIN_EXTRUDER_ID };
                             extuder_id = MAIN_EXTRUDER_ID;
                             rack_connected = true;
@@ -930,6 +940,7 @@ void DevFilaSystemParser::ParseV1_0(const json& jj, MachineObject* obj, DevFilaS
                             {
                                 curr_tray->remain = -1;
                             }
+                            curr_tray->is_remain_measured = tray_it->value("remain_measured", false);
                             // The tray objects are reused across status updates. Reset this
                             // state when a previously empty slot receives a filament again.
                             curr_tray->is_slot_placeholder = tray_it->contains("tray_slot_placeholder");
