@@ -6,7 +6,7 @@
 // GUI field, for every printer. That undid the intent of da2934d02a and the v2.4.x behaviour. The fork
 // restores prime_volume on Bambu Lab printers without a multi-nozzle extruder (everything except the
 // H2C carousel); the carousel keeps upstream's per-filament behaviour, which PR #14800 was built for.
-// The slicing path (Print::_make_wipe_tower), the pre-slice estimate (estimate_wipe_tower_footprint)
+// The slicing path (Type1PurgeTower::build), the pre-slice estimate (estimate_wipe_tower_footprint)
 // and the GUI row visibility (ConfigManipulation) all decide through this one rule.
 #pragma once
 

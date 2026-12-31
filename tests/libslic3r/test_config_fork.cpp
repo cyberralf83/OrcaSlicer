@@ -92,7 +92,7 @@ TEST_CASE("seam_point_is_embedded_enough decision logic", "[Config][Seam]") {
 
 // "BBL prime volume" (FORK(bbl-prime-volume)). Upstream 407c78fb30 made the Type1 tower prime with the
 // hidden per-filament filament_prime_volume; the fork restores the visible prime_volume on single-nozzle
-// Bambu Lab printers. The real tower (Print::_make_wipe_tower) can only be checked by slicing; these
+// Bambu Lab printers. The real tower (Type1PurgeTower::build) can only be checked by slicing; these
 // cases pin the shared rule and the pre-slice estimate that must agree with it.
 TEST_CASE("fork_bbl_prime_volume_applies gate", "[Config][BblPrimeVolume]") {
     const int nil = std::numeric_limits<int>::max();

@@ -1,6 +1,7 @@
 #include "WipeTowerEstimate.hpp"
 
 #include "libslic3r/Polygon.hpp"
+#include "PurgeTower.hpp"
 #include "WipeTower.hpp"
 #include "WipeTower2.hpp"
 #include "../ClipperUtils.hpp"
@@ -79,7 +80,7 @@ Polygon estimate_wipe_tower_first_layer_outline(const ConfigBase &config, WipeTo
     // holds it as ConfigOptionEnumGeneric, which a cast to ConfigOptionEnum<T> cannot see.
     const ConfigOption *wall_type  = option_of(config, "wipe_tower_wall_type");
     const ConfigOption *cone_angle = option_of(config, "wipe_tower_cone_angle");
-    const bool          cone       = tower_type == WipeTowerType::Type2 && wall_type != nullptr &&
+    const bool          cone       = purge_tower(tower_type).supports_cone_wall() && wall_type != nullptr &&
                          wall_type->getInt() == int(WipeTowerWallType::wtwCone) && cone_angle != nullptr;
     return WipeTower2::cone_base_polygon(width, depth, height, cone ? cone_angle->getFloat() : 0.);
 }
@@ -199,7 +200,7 @@ WipeTowerFootprint estimate_wipe_tower_footprint(const ConfigBase &config, WipeT
         if (nozzles.size() > 1)
             purges[longest_ramming].filament_change_length = float(float_at("filament_change_length", filament_ids[longest_ramming], 0.) * double(nozzles.size() - 1));
     }
-    // FORK(bbl-prime-volume): mirror Print::_make_wipe_tower so arrange and validation size the
+    // FORK(bbl-prime-volume): mirror Type1PurgeTower::build so arrange and validation size the
     // tower that will be generated. Bambu Lab is detected by printer_model, as resolve_wipe_tower_type
     // does. extruder_max_nozzle_count is a nullable option: read it as ConfigOptionVector<int>, which
     // covers both the nullable and the plain instantiation (a ConfigOptionInts cast would always fail).
